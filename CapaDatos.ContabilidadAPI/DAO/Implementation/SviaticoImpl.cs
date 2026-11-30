@@ -220,6 +220,19 @@ namespace CapaDatos.ContabilidadAPI.DAO.Implementation
             {
                 _context.SviaticosCabeceras.Add(cabecera);
                 await _context.SaveChangesAsync();
+
+                // El correlativo se basa en el SvId autogenerado (identity, nunca se repite)
+                // en vez de contar filas, para evitar duplicados si se borran registros o si
+                // dos solicitudes se guardan al mismo tiempo.
+                string numeroCorrelativo = $"SV-{cabecera.SvId:D5}";
+                if (numeroCorrelativo.Length > 10)
+                    numeroCorrelativo = numeroCorrelativo.Substring(0, 10);
+
+                cabecera.SvNumero = numeroCorrelativo;
+                foreach (var detalle in cabecera.Detalles)
+                    detalle.SvdNumeroCabecera = numeroCorrelativo;
+
+                await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
                 return true;
 
