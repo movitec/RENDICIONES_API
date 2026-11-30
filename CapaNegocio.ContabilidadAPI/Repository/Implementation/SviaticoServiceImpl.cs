@@ -4,7 +4,6 @@ using CapaDatos.ContabilidadAPI.Models;
 using CapaNegocio.ContabilidadAPI.Models;
 using CapaNegocio.ContabilidadAPI.Models.DTO;
 using CapaNegocio.ContabilidadAPI.Repository.Interfaces;
-using Microsoft.EntityFrameworkCore.Query.Internal;
 
 namespace CapaNegocio.ContabilidadAPI.Repository.Implementation
 {
@@ -20,6 +19,32 @@ namespace CapaNegocio.ContabilidadAPI.Repository.Implementation
             _mapper = mapper;
             _notificacionesService = notificacionesService;
         }
+
+        // Longitudes máximas reales de las columnas en la BD (SVIATICOS_CABECERA / SVIATICOS_DETALLE).
+        // Deben coincidir con la configuración de SvrendicionesContext para evitar el error 8152
+        // "Los datos de cadena o binarios se truncarían" al guardar.
+        private const int MaxSvEmpCodigo = 10;
+        private const int MaxSvEmpDni = 12;
+        private const int MaxSvEmpNombres = 200;
+        private const int MaxSvOrdenVenta = 20;
+        private const int MaxSvDescripcion = 200;
+        private const int MaxSvRuc = 12;
+        private const int MaxSvContacto = 100;
+        private const int MaxSvObjetivoVisita = 200;
+        private const int MaxSvLocalidad = 150;
+        private const int MaxSvEmpresa = 150;
+        private const int MaxSvPersonaEntrevistar = 150;
+        private const int MaxComentarios = 400;
+        private const int MaxSvdNumeroCabecera = 10;
+        private const int MaxSvdDescripcion = 200;
+
+        /// <summary>
+        /// Recorta el texto al tamaño máximo admitido por la columna de la base de datos.
+        /// </summary>
+        private static string? Truncar(string? valor, int maxLength)
+            => string.IsNullOrEmpty(valor) || valor.Length <= maxLength
+                ? valor
+                : valor.Substring(0, maxLength);
 
 
         public async Task<ApiResponse<IEnumerable<SviaticosCabeceraDTOResponse>>> GetListSviaticosCabecera()
@@ -103,39 +128,39 @@ namespace CapaNegocio.ContabilidadAPI.Repository.Implementation
         {
             try
             {
-                int ultimoId = (await _dao.GetListSviaticosCabecera()).Count + 1;
-                string numeroCorrelativo = $"SV-{ultimoId:D5}";
-
                 var cabecera = new SviaticosCabecera
                 {
-                    SvNumero = numeroCorrelativo,
-                    SvEmpCodigo = dto.SvEmpCodigo,
-                    SvEmpDni = dto.SvEmpDni,
-                    SvEmpNombres = dto.SvEmpNombres,
+                    // SvNumero se asigna en SviaticoImpl.SaveCabecera una vez que la BD
+                    // genera el SvId (identity), para evitar duplicados por borrados o
+                    // inserciones concurrentes que tenía el cálculo anterior (Count()+1).
+                    SvNumero = string.Empty,
+                    SvEmpCodigo = Truncar(dto.SvEmpCodigo, MaxSvEmpCodigo)!,
+                    SvEmpDni = Truncar(dto.SvEmpDni, MaxSvEmpDni),
+                    SvEmpNombres = Truncar(dto.SvEmpNombres, MaxSvEmpNombres),
                     SvFechaInicio = dto.SvFechaInicio,
                     SvFechaRetorno = dto.SvFechaRetorno,
                     SvEmpCantidad = dto.SvEmpCantidad,
                     SvNumeroDias = dto.SvNumeroDias,
-                    SvOrdenVenta = dto.SvOrdenVenta,
-                    SvDescripcion = dto.SvDescripcion?.Length > 200 ? dto.SvDescripcion.Substring(0, 200) : dto.SvDescripcion,
-                    SvRuc = dto.SvRuc,
-                    SvContacto = dto.SvContacto?.Length > 200 ? dto.SvContacto.Substring(0, 200) : dto.SvContacto,
-                    SvObjetivoVisita = dto.SvObjetivoVisita?.Length > 300 ? dto.SvObjetivoVisita.Substring(0, 300) : dto.SvObjetivoVisita,
-                    SvLocalidad = dto.SvLocalidad?.Length > 300 ? dto.SvLocalidad.Substring(0, 300) : dto.SvLocalidad,
+                    SvOrdenVenta = Truncar(dto.SvOrdenVenta, MaxSvOrdenVenta),
+                    SvDescripcion = Truncar(dto.SvDescripcion, MaxSvDescripcion),
+                    SvRuc = Truncar(dto.SvRuc, MaxSvRuc),
+                    SvContacto = Truncar(dto.SvContacto, MaxSvContacto),
+                    SvObjetivoVisita = Truncar(dto.SvObjetivoVisita, MaxSvObjetivoVisita),
+                    SvLocalidad = Truncar(dto.SvLocalidad, MaxSvLocalidad)!,
                     SvTotalSolicitado = dto.SvTotalSolicitado,
                     SvSefId = 1,
-                    SvEmpresa = dto.SvEmpresa?.Length > 100 ? dto.SvEmpresa.Substring(0, 100) : dto.SvEmpresa,
-                    SvPersonaEntrevistar = dto.SvPersonaEntrevistar?.Length > 100 ? dto.SvPersonaEntrevistar.Substring(0, 100) : dto.SvPersonaEntrevistar,
+                    SvEmpresa = Truncar(dto.SvEmpresa, MaxSvEmpresa),
+                    SvPersonaEntrevistar = Truncar(dto.SvPersonaEntrevistar, MaxSvPersonaEntrevistar),
                     SvPoliticas = dto.SvPoliticas,
 
                     Detalles = dto.Detalles.Select(d => new SviaticosDetalle
                     {
-                        SvdNumeroCabecera = numeroCorrelativo,
+                        SvdNumeroCabecera = string.Empty,
                         SvdTgId = d.SvdTgId,
                         SvdPrecioUnitario = d.SvdPrecioUnitario,
                         SvdImporteSolicitado = d.SvdImporteSolicitado,
                         SvdSubtotal = d.SvdSubtotal,
-                        SvdDescripcion = d.SvdDescripcion?.Length > 200 ? d.SvdDescripcion.Substring(0, 200) : d.SvdDescripcion,
+                        SvdDescripcion = Truncar(d.SvdDescripcion, MaxSvdDescripcion),
                         SvdCantEmpleado = d.SvdCantEmpleado,
                         SvdFechaInicio = d.SvdFechaInicio,
                         SvdFechaFin = d.SvdFechaFin,
@@ -160,7 +185,7 @@ namespace CapaNegocio.ContabilidadAPI.Repository.Implementation
                     UsuarioReceptor = null,
                     CodUsuValidador = null,
                     UsuarioValidador = null,
-                    Mensaje = $"Solicitud #{numeroCorrelativo} -{dto.SvDescripcion} ",
+                    Mensaje = $"Solicitud #{cabeceraGuardada.SvNumero} -{dto.SvDescripcion} ",
                     Leido = false,
                     EstadoFlujo = 1
                 };
@@ -187,19 +212,19 @@ namespace CapaNegocio.ContabilidadAPI.Repository.Implementation
                     return new ApiResponse<SviaticosCabeceraDTOResponse>("Cabecera no encontrada");
 
 
-                cabecera.SvEmpCodigo = dto.SvEmpCodigo ?? cabecera.SvEmpCodigo;
-                cabecera.SvEmpDni = dto.SvEmpDni ?? cabecera.SvEmpDni;
-                cabecera.SvEmpNombres = dto.SvEmpNombres ?? cabecera.SvEmpNombres;
+                cabecera.SvEmpCodigo = Truncar(dto.SvEmpCodigo, MaxSvEmpCodigo) ?? cabecera.SvEmpCodigo;
+                cabecera.SvEmpDni = Truncar(dto.SvEmpDni, MaxSvEmpDni) ?? cabecera.SvEmpDni;
+                cabecera.SvEmpNombres = Truncar(dto.SvEmpNombres, MaxSvEmpNombres) ?? cabecera.SvEmpNombres;
                 cabecera.SvFechaInicio = dto.SvFechaInicio ?? cabecera.SvFechaInicio;
                 cabecera.SvFechaRetorno = dto.SvFechaRetorno ?? cabecera.SvFechaRetorno;
                 cabecera.SvEmpCantidad = dto.SvEmpCantidad ?? cabecera.SvEmpCantidad;
                 cabecera.SvNumeroDias = dto.SvNumeroDias ?? cabecera.SvNumeroDias;
-                cabecera.SvOrdenVenta = dto.SvOrdenVenta ?? cabecera.SvOrdenVenta;
-                cabecera.SvDescripcion = dto.SvDescripcion?.Length > 200 ? dto.SvDescripcion.Substring(0, 200) : dto.SvDescripcion ?? cabecera.SvDescripcion;
-                cabecera.SvRuc = dto.SvRuc ?? cabecera.SvRuc;
-                cabecera.SvContacto = dto.SvContacto?.Length > 200 ? dto.SvContacto.Substring(0, 200) : dto.SvContacto ?? cabecera.SvContacto;
-                cabecera.SvObjetivoVisita = dto.SvObjetivoVisita?.Length > 300 ? dto.SvObjetivoVisita.Substring(0, 300) : dto.SvObjetivoVisita ?? cabecera.SvObjetivoVisita;
-                cabecera.SvLocalidad = dto.SvLocalidad?.Length > 300 ? dto.SvLocalidad.Substring(0, 300) : dto.SvLocalidad ?? cabecera.SvLocalidad;
+                cabecera.SvOrdenVenta = Truncar(dto.SvOrdenVenta, MaxSvOrdenVenta) ?? cabecera.SvOrdenVenta;
+                cabecera.SvDescripcion = Truncar(dto.SvDescripcion, MaxSvDescripcion) ?? cabecera.SvDescripcion;
+                cabecera.SvRuc = Truncar(dto.SvRuc, MaxSvRuc) ?? cabecera.SvRuc;
+                cabecera.SvContacto = Truncar(dto.SvContacto, MaxSvContacto) ?? cabecera.SvContacto;
+                cabecera.SvObjetivoVisita = Truncar(dto.SvObjetivoVisita, MaxSvObjetivoVisita) ?? cabecera.SvObjetivoVisita;
+                cabecera.SvLocalidad = Truncar(dto.SvLocalidad, MaxSvLocalidad) ?? cabecera.SvLocalidad;
 
                 if (dto.TipoOperacion != "SUSTENTO")
                 {
@@ -214,8 +239,8 @@ namespace CapaNegocio.ContabilidadAPI.Repository.Implementation
                     cabecera.Comentarios = null;
                 }
 
-                cabecera.SvEmpresa = dto.SvEmpresa?.Length > 100 ? dto.SvEmpresa.Substring(0, 100) : dto.SvEmpresa ?? cabecera.SvEmpresa;
-                cabecera.SvPersonaEntrevistar = dto.SvPersonaEntrevistar?.Length > 100 ? dto.SvPersonaEntrevistar.Substring(0, 100) : dto.SvPersonaEntrevistar ?? cabecera.SvPersonaEntrevistar;
+                cabecera.SvEmpresa = Truncar(dto.SvEmpresa, MaxSvEmpresa) ?? cabecera.SvEmpresa;
+                cabecera.SvPersonaEntrevistar = Truncar(dto.SvPersonaEntrevistar, MaxSvPersonaEntrevistar) ?? cabecera.SvPersonaEntrevistar;
                 cabecera.SvPoliticas = dto.SvPoliticas ?? cabecera.SvPoliticas;
 
 
@@ -223,12 +248,12 @@ namespace CapaNegocio.ContabilidadAPI.Repository.Implementation
                 {
                     SvdId = d.SvdId,
                     SvdIdCabecera = cabecera.SvId,
-                    SvdNumeroCabecera = cabecera.SvNumero,
+                    SvdNumeroCabecera = Truncar(cabecera.SvNumero, MaxSvdNumeroCabecera)!,
                     SvdTgId = d.SvdTgId,
                     SvdPrecioUnitario = d.SvdPrecioUnitario,
                     SvdImporteSolicitado = d.SvdImporteSolicitado,
                     SvdSubtotal = d.SvdSubtotal,
-                    SvdDescripcion = d.SvdDescripcion?.Length > 200 ? d.SvdDescripcion.Substring(0, 200) : d.SvdDescripcion,
+                    SvdDescripcion = Truncar(d.SvdDescripcion, MaxSvdDescripcion),
                     SvdCantEmpleado = d.SvdCantEmpleado,
                     SvdFechaInicio = d.SvdFechaInicio,
                     SvdFechaFin = d.SvdFechaFin,
@@ -401,7 +426,7 @@ namespace CapaNegocio.ContabilidadAPI.Repository.Implementation
 
                 // Actualizar el estado
                 sviatico.SvSefId = nuevoEstadoId;
-                sviatico.ComentariosRendicion = comentario;
+                sviatico.ComentariosRendicion = Truncar(comentario, MaxComentarios);
                 bool resultado = await _dao.UpdateEstadoSolicitud(sviaticoId, nuevoEstadoId);
 
                 if (!resultado)
